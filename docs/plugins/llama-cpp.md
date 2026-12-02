@@ -185,7 +185,10 @@ compute capability 5.0 or newer. Setup checks the driver and installed runtime's
 device discovery. When an NVIDIA GPU has no compatible managed CUDA build,
 setup explains the limitation and names CPU execution in the confirmation.
 For other acceleration backends, run a compatible server yourself and choose
-**Existing llama-server**.
+**Existing llama-server**. On Linux, [llmman](/providers/llmman#advanced-configuration)
+can serve the model on an AMD (ROCm), NVIDIA (CUDA, llmman 0.1.693 or newer),
+or Vulkan GPU instead. It downloads a matching `llama-server`, checks it against
+the release digest, and connects as its own provider.
 
 Runtime validation allows up to two minutes per executable version check so
 macOS security assessment and Metal initialization can finish after installation
