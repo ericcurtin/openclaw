@@ -68,6 +68,7 @@ describe("LLM watchdog policy", () => {
     ${"remote local marker"}     | ${configured({ gpu: "custom-local" }, "gpu", { remote: true })}                                                  | ${120_000} | ${60_000}
     ${"remote local service"}    | ${configured({ gpu: "synthetic-remote" }, "gpu", { remote: true, localService: { command: "/usr/bin/relay" } })} | ${120_000} | ${60_000}
     ${"self-hosted provider"}    | ${configured({ "ollama-relay": "synthetic-remote" }, "ollama-relay")}                                            | ${300_000} | ${600_000}
+    ${"llmman provider"}         | ${configured({ llmman: "synthetic-remote" }, "llmman")}                                                          | ${300_000} | ${600_000}
     ${"explicit local provider"} | ${configured({ "ollama-relay": "synthetic-remote" }, "ollama-relay", { remote: false })}                         | ${300_000} | ${600_000}
     ${"remote self-hosted ID"}   | ${configured({ "ollama-relay": "synthetic-remote" }, "ollama-relay", { remote: true })}                          | ${120_000} | ${60_000}
   `("uses $name for configured provider locality", ({ params, expected, cron }: LocalityCase) => {

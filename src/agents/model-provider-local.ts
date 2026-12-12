@@ -3,7 +3,14 @@ import { isCloudModelRef } from "@openclaw/model-catalog-core/model-catalog-refs
 import { isLoopbackIpAddress, isRfc1918Ipv4Address } from "@openclaw/net-policy/ip";
 import { normalizeLowercaseStringOrEmpty } from "@openclaw/normalization-core/string-coerce";
 
-const SELF_HOSTED_PROVIDER_ID_PREFIXES = ["ollama", "lmstudio", "vllm", "sglang", "llama-cpp"];
+const SELF_HOSTED_PROVIDER_ID_PREFIXES = [
+  "ollama",
+  "lmstudio",
+  "vllm",
+  "sglang",
+  "llama-cpp",
+  "llmman",
+];
 const LOCAL_PROVIDER_AUTH_MARKERS = new Set(["custom-local", "ollama-local"]);
 export const EXPLICIT_LOCAL_HOSTNAMES = new Set([
   "docker.orb.internal",

@@ -669,6 +669,19 @@ describe("OpenAI-compatible provider processing timing", () => {
     },
   );
 
+  it("records generation speed on a local llmman server", async () => {
+    const { output } = await runChunks(
+      [
+        makeCompletionsChunk({ content: "ok" }, "stop", {
+          timings: { predicted_per_second: 24.5 },
+        }),
+        usageChunk(2),
+      ],
+      makeCompletionsModel({ provider: "llmman", baseUrl: "http://localhost:17434/v1" }),
+    );
+    expect(output.usage.generationTokensPerSecond).toBe(24.5);
+  });
+
   it.each([false, true])(
     "keeps the reply when the terminal timing is null (direct=%s)",
     async (direct) => {
