@@ -3,6 +3,7 @@ import { loadAuthProfileStoreForRuntimeAsync } from "../agents/auth-profiles/sto
 import type { FailoverError } from "../agents/failover/error.js";
 import { createProviderApiKeyResolver } from "../agents/models-config.providers.secrets.js";
 import { resolveProviderIdForAuth } from "../agents/provider-auth-aliases.js";
+import { findConfiguredProviderCredentialOverride } from "../agents/provider-request-config.js";
 import { buildAgentRuntimeAuthPlan } from "../agents/runtime-plan/auth.js";
 import type { SystemAgentConfiguredRoute } from "./inference-route.js";
 
@@ -63,6 +64,9 @@ export async function resolveSetupInferenceListingCredentialError(
   outcomes: NonNullable<FailoverError["catalogOutcomes"]>,
 ): Promise<string | undefined> {
   if (!route.authProfileId || route.runner !== "embedded") {
+    return undefined;
+  }
+  if (findConfiguredProviderCredentialOverride(route.runConfig, route.provider)) {
     return undefined;
   }
   const provider = normalizeProviderId(route.provider);

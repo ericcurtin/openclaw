@@ -255,6 +255,7 @@ export async function loadSelectedProviderAccountCatalog(params: {
   withCurrent?: CurrentReadAuthority["withCurrent"];
   beforeRequest?: () => void;
   onProviders?: (providers: Readonly<Record<string, ModelProviderConfig>>) => void;
+  onOutcome?: (outcome: ProviderCatalogOutcome) => void;
 }): Promise<readonly ProviderCatalogOutcome[]> {
   const { providerId, profileId, authStore } = params;
   const assertCurrent = () => {
@@ -348,7 +349,11 @@ export async function loadSelectedProviderAccountCatalog(params: {
     isActive: params.isCurrent,
     reportCatalogOutcome: (outcome: ProviderCatalogOutcome) => {
       assertCurrent();
-      if (normalizeProviderId(outcome.provider) === providerId && outcome.profileId === profileId) {
+      if (normalizeProviderId(outcome.provider) !== providerId) {
+        return;
+      }
+      params.onOutcome?.(outcome);
+      if (outcome.profileId === profileId) {
         acquired.push(outcome);
       }
     },

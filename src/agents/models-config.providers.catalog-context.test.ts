@@ -202,6 +202,30 @@ it("hands the selected account's listed models to the caller", async () => {
   expect(listed).toEqual(["listed-model"]);
 });
 
+it("reports a failed discovery that carries no profile to the caller", async () => {
+  const profileId = "openai:selected";
+  const provider = catalogProvider("openai", "OpenAI", async () => {
+    throw new Error("discovery failed");
+  });
+  const seen: ProviderCatalogOutcome[] = [];
+  const result = await loadSelectedProviderAccountCatalog({
+    provider,
+    providerId: "openai",
+    profileId,
+    authStore: createAuthProfileStoreFixture({
+      [profileId]: createApiKeyCredential("openai", "synthetic-selected-key"),
+    }),
+    config: {},
+    agentDir: tempDirs.make("selected-catalog-failed-"),
+    workspaceDir: "/fixture/workspace",
+    isCurrent: () => true,
+    assertCurrent: () => {},
+    onOutcome: (outcome) => seen.push(outcome),
+  });
+  expect(result).toEqual([]);
+  expect(seen).toEqual([{ provider: "openai", status: "unavailable" }]);
+});
+
 it("bypasses a selected account's HTTP cache on explicit refresh", async () => {
   clearLiveCatalogCacheForTests();
   const agentDir = tempDirs.make("selected-catalog-refresh-");

@@ -14,6 +14,7 @@ import {
   attachModelProviderRequestTransport,
   getModelProviderRequestTransport,
   buildProviderRequestDispatcherPolicy,
+  findConfiguredProviderCredentialOverride,
   findConfiguredRequestCredentialPath,
   getModelProviderRequestRouteFacts,
   inheritModelProviderRequestRouteFacts,
@@ -490,5 +491,31 @@ describe("findConfiguredRequestCredentialPath", () => {
     [{}, undefined],
   ])("reads %j as %s", (provider, expected) => {
     expect(findConfiguredRequestCredentialPath(provider)).toBe(expected);
+  });
+});
+
+describe("findConfiguredProviderCredentialOverride", () => {
+  const config = {
+    models: {
+      providers: {
+        Other: { baseUrl: "http://o", models: [], headers: { Authorization: "x" } },
+        Fixture: {
+          baseUrl: "http://f",
+          models: [],
+          request: { auth: { mode: "authorization-bearer" as const, token: "t" } },
+        },
+      },
+    },
+  };
+
+  it("names the config path of the matching provider's credential", () => {
+    expect(findConfiguredProviderCredentialOverride(config, "fixture")).toBe(
+      "models.providers.Fixture.request.auth",
+    );
+  });
+
+  it("ignores providers without a configured credential", () => {
+    expect(findConfiguredProviderCredentialOverride(config, "missing")).toBeUndefined();
+    expect(findConfiguredProviderCredentialOverride({}, "fixture")).toBeUndefined();
   });
 });

@@ -95,6 +95,7 @@ async function runSavedKeySetup(options: {
   environmentKey?: string;
   modelRef?: string;
   chatModelMissing?: boolean;
+  catalogThrows?: boolean;
 }) {
   const server = await startServer(options.accepted, options.chatModelMissing);
   return await withOpenClawTestState(
@@ -137,6 +138,7 @@ async function runSavedKeySetup(options: {
           '  wizard: { onboardingScopes: ["text-inference"] },',
           "  run: async () => ({ profiles: [] }) }],",
           'catalog: { order: "late", run: async (ctx) => {',
+          ...(options.catalogThrows ? ['throw new Error("discovery timed out");'] : []),
           `const auth = ctx.resolveProviderApiKey(${JSON.stringify(PROVIDER)});`,
           `const response = await fetch(${JSON.stringify(`${server.baseUrl}/models`)}, {`,
           '  headers: { Authorization: "Bearer " + (auth.discoveryApiKey ?? auth.apiKey) },',
@@ -248,4 +250,12 @@ it("names the environment key when its listing lacks the chosen model", async ()
   expect(result.ok ? "" : result.error).toContain(
     `that key could not list ${PROVIDER}/not-listed. Remove or fix ${ENV_VAR}`,
   );
+});
+
+it("says the listing failed, not that discovery is off, when discovery errors", async () => {
+  const { result } = await runSavedKeySetup({ accepted: [SAVED_KEY], catalogThrows: true });
+
+  expect(result).toMatchObject({ ok: false, status: "unavailable" });
+  expect(result.ok ? "" : result.error).toContain("could not list models");
+  expect(result.ok ? "" : result.error).not.toContain("discovery is off");
 });

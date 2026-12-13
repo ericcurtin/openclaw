@@ -7,7 +7,7 @@ import { loadAuthProfileStoreWithoutExternalProfilesAsync } from "../agents/auth
 import type { AuthProfileCredential } from "../agents/auth-profiles/types.js";
 import { loadSelectedProviderAccountCatalog } from "../agents/models-config.providers.catalog-context.js";
 import { resolveProviderIdForAuth } from "../agents/provider-auth-aliases.js";
-import { findConfiguredRequestCredentialPath } from "../agents/provider-request-config.js";
+import { findConfiguredProviderCredentialOverride } from "../agents/provider-request-config.js";
 import { buildProbeCandidateMap, selectProbeModel } from "../commands/models/list.probe.models.js";
 import { ensureModelSelectionRuntimePlugins } from "../commands/runtime-plugin-install.js";
 import { normalizeAgentModelRefForConfig } from "../config/model-input.js";
@@ -373,6 +373,11 @@ async function selectSavedCredentialModel(
           onProviders: (providers) => {
             rows = providers[provider]?.models ?? [];
           },
+          onOutcome: (outcome) => {
+            if (outcome.profileId === undefined && outcome.status === "unavailable") {
+              failed = true;
+            }
+          },
         });
       } catch {
         throwIfSetupInferenceCancelled(ctx.params);
@@ -404,12 +409,7 @@ async function selectSavedCredentialModel(
         ? ` See https://docs.openclaw.ai${docsPath.startsWith("/") ? "" : "/"}${docsPath}.`
         : "";
       if (own.some((outcome) => outcome.status === "auth-rejected")) {
-        const override = Object.entries(ctx.cfg.models?.providers ?? {})
-          .filter(([id]) => normalizeProviderId(id) === provider)
-          .flatMap(([id, entry]) => {
-            const path = findConfiguredRequestCredentialPath(entry);
-            return path ? [`models.providers.${id}.${path}`] : [];
-          })[0];
+        const override = findConfiguredProviderCredentialOverride(ctx.cfg, provider);
         if (override) {
           return {
             error: `OpenClaw listed ${params.label} models with the request authentication configured at ${override}, and the provider did not accept it. Your saved key was not tried and is still saved. Fix that setting and try again.`,

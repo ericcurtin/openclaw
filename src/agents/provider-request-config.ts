@@ -1,6 +1,8 @@
+import { normalizeProviderId } from "@openclaw/model-catalog-core/provider-id";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { normalizeLowercaseStringOrEmpty } from "@openclaw/normalization-core/string-coerce";
 import type { ModelDefinitionConfig } from "../config/types.js";
+import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type {
   ConfiguredModelProviderRequest,
   ConfiguredProviderRequest,
@@ -211,6 +213,20 @@ export function findConfiguredRequestCredentialPath(provider: {
     return "request.headers";
   }
   return hasAuthorization(provider.headers) ? "headers" : undefined;
+}
+
+export function findConfiguredProviderCredentialOverride(
+  config: OpenClawConfig,
+  providerId: string,
+): string | undefined {
+  const provider = normalizeProviderId(providerId);
+  for (const [id, entry] of Object.entries(config.models?.providers ?? {})) {
+    const path = normalizeProviderId(id) === provider && findConfiguredRequestCredentialPath(entry);
+    if (path) {
+      return `models.providers.${id}.${path}`;
+    }
+  }
+  return undefined;
 }
 
 export function mergeModelProviderRequestOverrides(
