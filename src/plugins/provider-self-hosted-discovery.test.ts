@@ -256,6 +256,134 @@ describe("discoverOpenAICompatibleLocalModels raw discovery", () => {
     expect(fetchWithSsrFGuardMock).toHaveBeenCalledTimes(1);
   });
 
+  describe("evidence of the configured request credential on a rejection", () => {
+    const rejectWith = (config: OpenClawConfig, options: Record<string, unknown> = {}) => {
+      fetchWithSsrFGuardMock.mockResolvedValueOnce(guarded(new Response(null, { status: 401 })));
+      return discoverOpenAICompatibleLocalModels({
+        baseUrl: "http://127.0.0.1:8080/v1",
+        label: "llmman",
+        rawResult: true,
+        discoverRuntimeContext: false,
+        apiKey: "saved-key",
+        configuredProvider: { config, id: "llmman" },
+        ...options,
+      });
+    };
+    const sentAuthorization = () => {
+      const headers = fetchWithSsrFGuardMock.mock.calls.at(-1)?.[0].init.headers as Record<
+        string,
+        string
+      >;
+      return Object.entries(headers).find(([name]) => name.toLowerCase() === "authorization")?.[1];
+    };
+    const withProvider = (provider: Record<string, unknown>, key = "llmman") =>
+      configForProviders({
+        [key]: { baseUrl: "http://127.0.0.1:8080/v1", models: [], ...provider },
+      }) as OpenClawConfig;
+
+    it.each([
+      [
+        "request.auth",
+        { request: { auth: { mode: "authorization-bearer", token: "cfg" } } },
+        "Bearer cfg",
+      ],
+      [
+        "request.auth",
+        { request: { auth: { mode: "header", headerName: "X-Key", value: "cfg" } } },
+        undefined,
+      ],
+      ["request.headers", { request: { headers: { authorization: "Bearer rh" } } }, "Bearer rh"],
+      ["headers", { headers: { Authorization: "Bearer ph" } }, "Bearer ph"],
+    ])("names %s when it was applied to the rejected request", async (path, provider, sent) => {
+      const result = await rejectWith(withProvider(provider));
+
+      expect(result).toEqual({
+        kind: "http-error",
+        path: "/v1/models",
+        status: 401,
+        requestCredentialPath: `models.providers.llmman.${path}`,
+      });
+      expect(sentAuthorization()).toBe(sent);
+    });
+
+    it("prefers request.auth over the header forms, as the request does", async () => {
+      const result = await rejectWith(
+        withProvider({
+          headers: { Authorization: "Bearer ph" },
+          request: {
+            headers: { Authorization: "Bearer rh" },
+            auth: { mode: "authorization-bearer", token: "cfg" },
+          },
+        }),
+      );
+
+      expect(result).toMatchObject({
+        requestCredentialPath: "models.providers.llmman.request.auth",
+      });
+      expect(sentAuthorization()).toBe("Bearer cfg");
+    });
+
+    it("reports the same evidence when the health probe is the rejected request", async () => {
+      const result = await rejectWith(
+        withProvider({ request: { auth: { mode: "authorization-bearer", token: "cfg" } } }),
+        { healthPath: "/health" },
+      );
+
+      expect(result).toEqual({
+        kind: "http-error",
+        path: "/health",
+        status: 401,
+        requestCredentialPath: "models.providers.llmman.request.auth",
+      });
+    });
+
+    it("reports no evidence when the saved key is the only credential sent", async () => {
+      await expect(rejectWith(withProvider({}))).resolves.toEqual({
+        kind: "http-error",
+        path: "/v1/models",
+        status: 401,
+      });
+      await expect(rejectWith(withProvider({ headers: { "X-Tenant": "t" } }))).resolves.toEqual({
+        kind: "http-error",
+        path: "/v1/models",
+        status: 401,
+      });
+      await expect(
+        rejectWith(withProvider({ request: { auth: { mode: "provider-default" } } })),
+      ).resolves.toEqual({ kind: "http-error", path: "/v1/models", status: 401 });
+    });
+
+    it("reports no evidence for a config key that differs in case, because none is applied", async () => {
+      const result = await rejectWith(
+        withProvider(
+          { request: { auth: { mode: "authorization-bearer", token: "cfg" } } },
+          "LLMMAN",
+        ),
+      );
+
+      expect(result).toEqual({ kind: "http-error", path: "/v1/models", status: 401 });
+      expect(sentAuthorization()).toBe("Bearer saved-key");
+    });
+
+    it("reports no evidence for a declaration the caller supplied", async () => {
+      const config = withProvider({});
+      const result = await rejectWith(config, {
+        configuredProvider: {
+          config,
+          id: "llmman",
+          catalogDeclaration: {
+            baseUrl: "http://127.0.0.1:8080/v1",
+            models: [],
+            request: { auth: { mode: "authorization-bearer", token: "cfg" } },
+          },
+        },
+      });
+
+      expect(result).toEqual({ kind: "http-error", path: "/v1/models", status: 401 });
+      expect(sentAuthorization()).toBe("Bearer cfg");
+    });
+  });
+
   it("probes only available router models without autoloading", async () => {
     fetchWithSsrFGuardMock
       .mockResolvedValueOnce(guarded(new Response(null, { status: 200 })))

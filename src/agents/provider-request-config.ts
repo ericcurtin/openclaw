@@ -1,3 +1,4 @@
+import { normalizeProviderId } from "@openclaw/model-catalog-core/provider-id";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { normalizeLowercaseStringOrEmpty } from "@openclaw/normalization-core/string-coerce";
 import type { ModelDefinitionConfig } from "../config/types.js";
@@ -193,6 +194,38 @@ export function sanitizeConfiguredModelProviderRequest(
     ...sanitized,
     ...(allowPrivateNetwork !== undefined ? { allowPrivateNetwork } : {}),
   };
+}
+
+export function findConfiguredRequestCredentialPath(provider: {
+  headers?: object;
+  request?: { auth?: { mode?: string }; headers?: object };
+}): "request.auth" | "request.headers" | "headers" | undefined {
+  const mode = provider.request?.auth?.mode;
+  if (mode === "authorization-bearer" || mode === "header") {
+    return "request.auth";
+  }
+  const hasAuthorization = (headers: object | undefined) =>
+    Object.keys(headers ?? {}).some(
+      (name) => normalizeLowercaseStringOrEmpty(name) === "authorization",
+    );
+  if (hasAuthorization(provider.request?.headers)) {
+    return "request.headers";
+  }
+  return hasAuthorization(provider.headers) ? "headers" : undefined;
+}
+
+export function findConfiguredRequestCredentialSource(
+  providers: Record<string, Parameters<typeof findConfiguredRequestCredentialPath>[0]> | undefined,
+  providerId: string,
+): string | undefined {
+  const provider = normalizeProviderId(providerId);
+  for (const [id, entry] of Object.entries(providers ?? {})) {
+    const path = normalizeProviderId(id) === provider && findConfiguredRequestCredentialPath(entry);
+    if (path) {
+      return `models.providers.${id}.${path}`;
+    }
+  }
+  return undefined;
 }
 
 export function mergeModelProviderRequestOverrides(

@@ -14,6 +14,7 @@ import { readProviderJsonResponse } from "../agents/provider-http-errors.js";
 import { resolveProviderTransportSsrFPolicy } from "../agents/provider-network-policy.js";
 import {
   buildProviderRequestDispatcherPolicy,
+  findConfiguredRequestCredentialPath,
   resolveProviderRequestPolicyConfig,
   sanitizeConfiguredModelProviderRequest,
 } from "../agents/provider-request-config.js";
@@ -60,7 +61,7 @@ type OpenAICompatibleModelDiscoveryResult =
       matchedLocalListener?: true;
     }
   | { kind: "unreachable"; error: unknown }
-  | { kind: "http-error"; path: string; status: number }
+  | { kind: "http-error"; path: string; status: number; requestCredentialPath?: string }
   | { kind: "invalid-response"; path: string; error: unknown };
 
 type DiscoveryResponse =
@@ -233,7 +234,12 @@ async function discoverOpenAICompatibleModelRows(
     health =
       healthResult.status === 200 ? "ready" : healthResult.status === 503 ? "loading" : "unknown";
     if (![200, 404, 503].includes(healthResult.status)) {
-      return { kind: "http-error", path, status: healthResult.status };
+      return {
+        kind: "http-error",
+        path,
+        status: healthResult.status,
+        ...requestCredentialEvidence(requestPolicy),
+      };
     }
   }
 
@@ -259,7 +265,12 @@ async function discoverOpenAICompatibleModelRows(
     if (result.kind === "invalid-response") {
       modelList = { ...result, path: candidate.path };
     } else if (!result.ok) {
-      modelList = { kind: "http-error", path: candidate.path, status: result.status };
+      modelList = {
+        kind: "http-error",
+        path: candidate.path,
+        status: result.status,
+        ...requestCredentialEvidence(requestPolicy),
+      };
     } else {
       try {
         modelList = { kind: "success", models: readDiscoveryRows(result.body) };
@@ -356,6 +367,12 @@ type OpenAICompatibleLocalModelsParams = {
   captureServingLimits?: boolean;
 };
 
+function requestCredentialEvidence(requestPolicy: { requestCredentialPath?: string }) {
+  return requestPolicy.requestCredentialPath
+    ? { requestCredentialPath: requestPolicy.requestCredentialPath }
+    : {};
+}
+
 async function resolveDiscoveryRequestPolicy(
   params: OpenAICompatibleLocalModelsParams,
   baseUrl: string,
@@ -411,8 +428,15 @@ async function resolveDiscoveryRequestPolicy(
     providerHeaders: buildSelfHostedDiscoveryHeaders(params),
     request,
   });
+  const credentialPath =
+    configured && provider && !configured.catalogDeclaration
+      ? findConfiguredRequestCredentialPath(provider)
+      : undefined;
   return {
     ...resolved,
+    ...(configured && credentialPath
+      ? { requestCredentialPath: `models.providers.${configured.id}.${credentialPath}` }
+      : {}),
     sameOriginOnly: Boolean(configured?.catalogDeclaration && request),
     capture:
       request && resolved.headers
@@ -530,6 +554,18 @@ export async function discoverOpenAICompatibleLocalModels(
   });
 }
 
+export function isSelfHostedDiscoverySkippedByConfig(
+  config: OpenClawConfig,
+  providerId: string,
+): boolean {
+  return (
+    resolveMergedModelProviderEntry(config, providerId) !== undefined &&
+    !parseConfiguredModelVisibilityEntries({ cfg: config }).providerWildcards.has(
+      normalizeProviderId(providerId),
+    )
+  );
+}
+
 export type SelfHostedModelListingStatus = "ready" | "failed";
 
 export async function discoverOpenAICompatibleSelfHostedProvider<
@@ -544,14 +580,11 @@ export async function discoverOpenAICompatibleSelfHostedProvider<
   }) => Promise<T>;
   listing?: () => SelfHostedModelListingStatus | undefined;
 }): Promise<{ provider: T & { apiKey: string }; outcomes?: ProviderCatalogOutcome[] } | null> {
+  if (isSelfHostedDiscoverySkippedByConfig(params.ctx.config, params.providerId)) {
+    return null;
+  }
   const configuredEntry = resolveMergedModelProviderEntry(params.ctx.config, params.providerId);
   const configuredBaseUrl = normalizeOptionalString(configuredEntry?.providerConfig.baseUrl);
-  if (configuredEntry) {
-    const visibility = parseConfiguredModelVisibilityEntries({ cfg: params.ctx.config });
-    if (!visibility.providerWildcards.has(normalizeProviderId(params.providerId))) {
-      return null;
-    }
-  }
   const { apiKey, discoveryApiKey } = params.ctx.resolveProviderApiKey(params.providerId);
   if (!apiKey) {
     return null;

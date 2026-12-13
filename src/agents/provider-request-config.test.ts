@@ -14,6 +14,8 @@ import {
   attachModelProviderRequestTransport,
   getModelProviderRequestTransport,
   buildProviderRequestDispatcherPolicy,
+  findConfiguredRequestCredentialPath,
+  findConfiguredRequestCredentialSource,
   getModelProviderRequestRouteFacts,
   inheritModelProviderRequestRouteFacts,
   mergeModelProviderRequestOverrides,
@@ -476,4 +478,38 @@ describe("provider request config", () => {
       resolveProviderRequestPolicyConfig({ ...route, api: "openai-completions", ...streaming }),
     ).toMatchObject(expected);
   });
+});
+
+describe("findConfiguredRequestCredentialPath", () => {
+  it.each([
+    [{ request: { auth: { mode: "authorization-bearer" } } }, "request.auth"],
+    [{ request: { auth: { mode: "header" } } }, "request.auth"],
+    [{ request: { headers: { Authorization: "x" } } }, "request.headers"],
+    [{ headers: { " authorization": "x" } }, "headers"],
+    [{ request: { auth: { mode: "provider-default" } } }, undefined],
+    [{ headers: { "x-team": "x" }, request: { headers: { "x-id": "y" } } }, undefined],
+    [{}, undefined],
+  ])("reads %j as %s", (provider, expected) => {
+    expect(findConfiguredRequestCredentialPath(provider)).toBe(expected);
+  });
+});
+
+describe("findConfiguredRequestCredentialSource", () => {
+  const bearer = { request: { auth: { mode: "authorization-bearer" } } } as const;
+
+  it("names the config path of the entry that carries a credential", () => {
+    expect(
+      findConfiguredRequestCredentialSource(
+        { Other: bearer, "Fixture-Local": { headers: { authorization: "x" } } },
+        "fixture-local",
+      ),
+    ).toBe("models.providers.Fixture-Local.headers");
+  });
+
+  it.each([[undefined], [{}], [{ fixture: { headers: { "x-team": "x" } } }], [{ other: bearer }]])(
+    "finds nothing in %j",
+    (providers) => {
+      expect(findConfiguredRequestCredentialSource(providers, "fixture")).toBeUndefined();
+    },
+  );
 });

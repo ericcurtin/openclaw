@@ -19,6 +19,9 @@ export function copyProviderCatalogOutcomes(
     if (entry.rejectionScope) {
       outcome.rejectionScope = entry.rejectionScope;
     }
+    if (entry.status === "auth-rejected" && entry.requestCredentialPath) {
+      outcome.requestCredentialPath = entry.requestCredentialPath;
+    }
     if (entry.status === "ready") {
       if (entry.modelAccessPrograms) {
         outcome.modelAccessPrograms = entry.modelAccessPrograms.map((model) => ({

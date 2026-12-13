@@ -2,11 +2,15 @@ import type { ProviderCatalogOutcome, ProviderCatalogResult } from "../plugins/t
 
 export class LiveModelCatalogHttpError extends Error {
   readonly status: number;
+  readonly requestCredentialPath?: string;
 
-  constructor(providerId: string, status: number) {
+  constructor(providerId: string, status: number, requestCredentialPath?: string) {
     super(`${providerId} model discovery failed: HTTP ${status}`);
     this.name = "LiveModelCatalogHttpError";
     this.status = status;
+    if (requestCredentialPath) {
+      this.requestCredentialPath = requestCredentialPath;
+    }
   }
 }
 
@@ -35,7 +39,14 @@ export async function runLiveProviderCatalog(params: {
     const rejected =
       error instanceof LiveModelCatalogHttpError && (error.status === 401 || error.status === 403);
     const outcome: ProviderCatalogOutcome = rejected
-      ? { ...identity, status: "auth-rejected", rejectionScope: "catalog" }
+      ? {
+          ...identity,
+          status: "auth-rejected",
+          rejectionScope: "catalog",
+          ...(error.requestCredentialPath
+            ? { requestCredentialPath: error.requestCredentialPath }
+            : {}),
+        }
       : { ...identity, status: "unavailable" };
     return { providers: {}, outcomes: [outcome] };
   }

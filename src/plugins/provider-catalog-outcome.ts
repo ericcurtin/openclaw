@@ -5,6 +5,8 @@ export type ProviderCatalogOutcome = {
   provider: string;
   profileId?: string;
   rejectionScope?: "catalog";
+  /** Config path of the configured request credential the rejected listing sent in place of the saved key. */
+  requestCredentialPath?: string;
   status: "ready" | "auth-rejected" | "unavailable";
   modelAccessPrograms?: readonly {
     modelId: string;

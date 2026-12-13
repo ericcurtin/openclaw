@@ -37,7 +37,7 @@ export async function listBifrostModels(params: {
   params.beforeRequest?.();
   if (result.kind !== "success") {
     throw result.kind === "http-error"
-      ? new LiveModelCatalogHttpError("bifrost", result.status)
+      ? new LiveModelCatalogHttpError("bifrost", result.status, result.requestCredentialPath)
       : new Error("Bifrost model discovery unavailable. Check the gateway URL and authentication.");
   }
   return {

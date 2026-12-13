@@ -61,7 +61,11 @@ export default defineSingleProviderPluginEntry({
                   captureServingLimits: true,
                 });
                 if (result.kind === "http-error") {
-                  throw new LiveModelCatalogHttpError(PROVIDER_ID, result.status);
+                  throw new LiveModelCatalogHttpError(
+                    PROVIDER_ID,
+                    result.status,
+                    result.requestCredentialPath,
+                  );
                 }
                 if (result.kind !== "success") {
                   throw result.error;
