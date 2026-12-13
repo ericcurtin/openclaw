@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { flushLogger, resetLogger, setLoggerOverride } from "../logging/logger.js";
+import { buildCatalogModel } from "../plugin-sdk/provider-catalog.test-support.js";
 import type { ProviderCatalogOutcome } from "../plugins/provider-catalog.types.js";
 import {
   normalizePluginDiscoveryResult,
@@ -171,6 +172,35 @@ it.each(["api_key", "oauth"] as const)(
     expect(result).toEqual([{ provider: "openai", profileId, status: "ready" }]);
   },
 );
+
+it("hands the selected account's listed models to the caller", async () => {
+  const profileId = "openai:selected";
+  const provider = catalogProvider("openai", "OpenAI", async () => ({
+    provider: {
+      baseUrl: "https://api.openai.com/v1",
+      models: [buildCatalogModel("listed-model")],
+    },
+    outcomes: [{ provider: "openai", profileId, status: "ready" }],
+  }));
+  let listed: string[] | undefined;
+  await loadSelectedProviderAccountCatalog({
+    provider,
+    providerId: "openai",
+    profileId,
+    authStore: createAuthProfileStoreFixture({
+      [profileId]: createApiKeyCredential("openai", "synthetic-selected-key"),
+    }),
+    config: {},
+    agentDir: tempDirs.make("selected-catalog-models-"),
+    workspaceDir: "/fixture/workspace",
+    isCurrent: () => true,
+    assertCurrent: () => {},
+    onProviders: (providers) => {
+      listed = providers.openai?.models.map(({ id }) => id);
+    },
+  });
+  expect(listed).toEqual(["listed-model"]);
+});
 
 it("bypasses a selected account's HTTP cache on explicit refresh", async () => {
   clearLiveCatalogCacheForTests();

@@ -14,6 +14,7 @@ import {
   attachModelProviderRequestTransport,
   getModelProviderRequestTransport,
   buildProviderRequestDispatcherPolicy,
+  findConfiguredRequestCredentialPath,
   getModelProviderRequestRouteFacts,
   inheritModelProviderRequestRouteFacts,
   mergeModelProviderRequestOverrides,
@@ -475,5 +476,19 @@ describe("provider request config", () => {
     expect(
       resolveProviderRequestPolicyConfig({ ...route, api: "openai-completions", ...streaming }),
     ).toMatchObject(expected);
+  });
+});
+
+describe("findConfiguredRequestCredentialPath", () => {
+  it.each([
+    [{ request: { auth: { mode: "authorization-bearer" } } }, "request.auth"],
+    [{ request: { auth: { mode: "header" } } }, "request.auth"],
+    [{ request: { headers: { Authorization: "x" } } }, "request.headers"],
+    [{ headers: { " authorization": "x" } }, "headers"],
+    [{ request: { auth: { mode: "provider-default" } } }, undefined],
+    [{ headers: { "x-team": "x" }, request: { headers: { "x-id": "y" } } }, undefined],
+    [{}, undefined],
+  ])("reads %j as %s", (provider, expected) => {
+    expect(findConfiguredRequestCredentialPath(provider)).toBe(expected);
   });
 });

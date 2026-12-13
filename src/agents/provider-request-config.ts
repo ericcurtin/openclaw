@@ -195,6 +195,24 @@ export function sanitizeConfiguredModelProviderRequest(
   };
 }
 
+export function findConfiguredRequestCredentialPath(provider: {
+  headers?: object;
+  request?: { auth?: { mode?: string }; headers?: object };
+}): "request.auth" | "request.headers" | "headers" | undefined {
+  const mode = provider.request?.auth?.mode;
+  if (mode === "authorization-bearer" || mode === "header") {
+    return "request.auth";
+  }
+  const hasAuthorization = (headers: object | undefined) =>
+    Object.keys(headers ?? {}).some(
+      (name) => normalizeLowercaseStringOrEmpty(name) === "authorization",
+    );
+  if (hasAuthorization(provider.request?.headers)) {
+    return "request.headers";
+  }
+  return hasAuthorization(provider.headers) ? "headers" : undefined;
+}
+
 export function mergeModelProviderRequestOverrides(
   ...overrides: Array<ModelProviderRequestTransportOverrides | undefined>
 ): ModelProviderRequestTransportOverrides | undefined {

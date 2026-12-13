@@ -2,6 +2,7 @@ import {
   findNormalizedProviderValue,
   normalizeProviderId,
 } from "@openclaw/model-catalog-core/provider-id";
+import type { ModelProviderConfig } from "../config/types.models.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { withGuardedFetchRequestAuthority } from "../infra/net/fetch-request-authority.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
@@ -253,6 +254,7 @@ export async function loadSelectedProviderAccountCatalog(params: {
   assertCurrent: () => void;
   withCurrent?: CurrentReadAuthority["withCurrent"];
   beforeRequest?: () => void;
+  onProviders?: (providers: Readonly<Record<string, ModelProviderConfig>>) => void;
 }): Promise<readonly ProviderCatalogOutcome[]> {
   const { providerId, profileId, authStore } = params;
   const assertCurrent = () => {
@@ -357,9 +359,18 @@ export async function loadSelectedProviderAccountCatalog(params: {
     withGuardedFetchRequestAuthority(
       assertCurrent,
       async () =>
-        captureProviderCatalogExpiries(() => runProviderCatalogWithTimeout(catalogRequest), {
-          refresh: params.refresh,
-        }),
+        captureProviderCatalogExpiries(
+          async () => {
+            const result = await runProviderCatalogWithTimeout(catalogRequest);
+            if (params.onProviders) {
+              params.onProviders(
+                normalizePluginDiscoveryResult({ provider: params.provider, result }),
+              );
+            }
+            return result;
+          },
+          { refresh: params.refresh },
+        ),
       params.beforeRequest,
     ),
   );
