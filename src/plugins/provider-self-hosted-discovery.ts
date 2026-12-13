@@ -14,6 +14,7 @@ import { readProviderJsonResponse } from "../agents/provider-http-errors.js";
 import { resolveProviderTransportSsrFPolicy } from "../agents/provider-network-policy.js";
 import {
   buildProviderRequestDispatcherPolicy,
+  findAppliedRequestCredentialPath,
   resolveProviderRequestPolicyConfig,
   sanitizeConfiguredModelProviderRequest,
 } from "../agents/provider-request-config.js";
@@ -38,6 +39,7 @@ import type { ProviderCatalogContext, ProviderCatalogOutcome } from "./types.js"
 
 const log = createSubsystemLogger("plugins/self-hosted-provider-discovery");
 
+const ENV_VAR_NAME = /^[A-Z_][A-Z0-9_]*$/;
 const SELF_HOSTED_DISCOVERY_JSON_MAX_BYTES = 16 * 1024 * 1024;
 const SELF_HOSTED_RUNTIME_CONTEXT_MAX_MODELS = 200;
 const SELF_HOSTED_RUNTIME_CONTEXT_CONCURRENCY = 8;
@@ -51,16 +53,21 @@ type OpenAICompatibleModelDiscoveryRow = {
   props?: Record<string, unknown>;
 };
 
+type ListingCredentialEvidence = Pick<
+  ProviderCatalogOutcome,
+  "requestCredentialPath" | "requestCredentialEnv"
+>;
+
 type OpenAICompatibleModelDiscoveryResult =
-  | {
+  | ({
       kind: "success";
       health: "ready" | "loading" | "unknown";
       rows: OpenAICompatibleModelDiscoveryRow[];
       fetchedAt: number;
       matchedLocalListener?: true;
-    }
+    } & ListingCredentialEvidence)
   | { kind: "unreachable"; error: unknown }
-  | { kind: "http-error"; path: string; status: number }
+  | ({ kind: "http-error"; path: string; status: number } & ListingCredentialEvidence)
   | { kind: "invalid-response"; path: string; error: unknown };
 
 type DiscoveryResponse =
@@ -207,6 +214,11 @@ async function discoverOpenAICompatibleModelRows(
     }
   }
   const requestPolicy = await resolveDiscoveryRequestPolicy(params, inferenceBaseUrl);
+  const credentialEvidence: ListingCredentialEvidence = requestPolicy.requestCredentialPath
+    ? { requestCredentialPath: requestPolicy.requestCredentialPath }
+    : params.apiKey && params.apiKeyEnvVar
+      ? { requestCredentialEnv: params.apiKeyEnvVar }
+      : {};
   const request = {
     ...params,
     requestPolicy,
@@ -233,7 +245,12 @@ async function discoverOpenAICompatibleModelRows(
     health =
       healthResult.status === 200 ? "ready" : healthResult.status === 503 ? "loading" : "unknown";
     if (![200, 404, 503].includes(healthResult.status)) {
-      return { kind: "http-error", path, status: healthResult.status };
+      return {
+        kind: "http-error",
+        path,
+        status: healthResult.status,
+        ...credentialEvidence,
+      };
     }
   }
 
@@ -259,7 +276,12 @@ async function discoverOpenAICompatibleModelRows(
     if (result.kind === "invalid-response") {
       modelList = { ...result, path: candidate.path };
     } else if (!result.ok) {
-      modelList = { kind: "http-error", path: candidate.path, status: result.status };
+      modelList = {
+        kind: "http-error",
+        path: candidate.path,
+        status: result.status,
+        ...credentialEvidence,
+      };
     } else {
       try {
         modelList = { kind: "success", models: readDiscoveryRows(result.body) };
@@ -324,6 +346,7 @@ async function discoverOpenAICompatibleModelRows(
     rows,
     fetchedAt: Date.now(),
     ...(params.localListenerArgument ? { matchedLocalListener: true as const } : {}),
+    ...credentialEvidence,
   };
 }
 
@@ -338,6 +361,7 @@ type OpenAICompatibleLocalModelsParams = {
   allowPrivateNetwork?: boolean;
   serverBaseUrl?: string;
   apiKey?: string;
+  apiKeyEnvVar?: string;
   headers?: Record<string, string>;
   label: string;
   healthPath?: string;
@@ -411,8 +435,15 @@ async function resolveDiscoveryRequestPolicy(
     providerHeaders: buildSelfHostedDiscoveryHeaders(params),
     request,
   });
+  const credentialPath =
+    configured && provider && !configured.catalogDeclaration
+      ? findAppliedRequestCredentialPath(provider, request)
+      : undefined;
   return {
     ...resolved,
+    ...(configured && credentialPath
+      ? { requestCredentialPath: `models.providers.${configured.id}.${credentialPath}` }
+      : {}),
     sameOriginOnly: Boolean(configured?.catalogDeclaration && request),
     capture:
       request && resolved.headers
@@ -530,6 +561,18 @@ export async function discoverOpenAICompatibleLocalModels(
   });
 }
 
+export function isSelfHostedDiscoverySkippedByConfig(
+  config: OpenClawConfig,
+  providerId: string,
+): boolean {
+  return (
+    resolveMergedModelProviderEntry(config, providerId) !== undefined &&
+    !parseConfiguredModelVisibilityEntries({ cfg: config }).providerWildcards.has(
+      normalizeProviderId(providerId),
+    )
+  );
+}
+
 export type SelfHostedModelListingStatus = "ready" | "failed";
 
 export async function discoverOpenAICompatibleSelfHostedProvider<
@@ -539,25 +582,28 @@ export async function discoverOpenAICompatibleSelfHostedProvider<
   providerId: string;
   buildProvider: (params: {
     apiKey?: string;
+    apiKeyEnvVar?: string;
     baseUrl?: string;
     configuredEntry?: ReturnType<typeof resolveMergedModelProviderEntry>;
   }) => Promise<T>;
   listing?: () => SelfHostedModelListingStatus | undefined;
 }): Promise<{ provider: T & { apiKey: string }; outcomes?: ProviderCatalogOutcome[] } | null> {
+  if (isSelfHostedDiscoverySkippedByConfig(params.ctx.config, params.providerId)) {
+    return null;
+  }
   const configuredEntry = resolveMergedModelProviderEntry(params.ctx.config, params.providerId);
   const configuredBaseUrl = normalizeOptionalString(configuredEntry?.providerConfig.baseUrl);
-  if (configuredEntry) {
-    const visibility = parseConfiguredModelVisibilityEntries({ cfg: params.ctx.config });
-    if (!visibility.providerWildcards.has(normalizeProviderId(params.providerId))) {
-      return null;
-    }
-  }
-  const { apiKey, discoveryApiKey } = params.ctx.resolveProviderApiKey(params.providerId);
+  const { apiKey, discoveryApiKey, profileId } = params.ctx.resolveProviderApiKey(
+    params.providerId,
+  );
   if (!apiKey) {
     return null;
   }
+  const apiKeyEnvVar =
+    !profileId && ENV_VAR_NAME.test(apiKey) && params.ctx.env[apiKey]?.trim() ? apiKey : undefined;
   const built = await params.buildProvider({
     apiKey: discoveryApiKey,
+    ...(apiKeyEnvVar ? { apiKeyEnvVar } : {}),
     ...(configuredEntry ? { configuredEntry } : {}),
     ...(configuredBaseUrl ? { baseUrl: configuredBaseUrl } : {}),
   });

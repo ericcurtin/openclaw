@@ -19,6 +19,14 @@ export function copyProviderCatalogOutcomes(
     if (entry.rejectionScope) {
       outcome.rejectionScope = entry.rejectionScope;
     }
+    if (entry.status !== "unavailable") {
+      if (entry.requestCredentialPath) {
+        outcome.requestCredentialPath = entry.requestCredentialPath;
+      }
+      if (entry.requestCredentialEnv) {
+        outcome.requestCredentialEnv = entry.requestCredentialEnv;
+      }
+    }
     if (entry.status === "ready") {
       if (entry.modelAccessPrograms) {
         outcome.modelAccessPrograms = entry.modelAccessPrograms.map((model) => ({

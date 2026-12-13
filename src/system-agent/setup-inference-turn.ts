@@ -12,6 +12,8 @@ import {
 import { resolveAgentWorkspaceDir } from "../agents/agent-scope.js";
 import { CONNECTION_CHECK_PROMPT } from "../agents/connection-check.js";
 import type { AgentExecutionAuthBinding } from "../agents/execution-auth-binding.js";
+import { describeFailoverError } from "../agents/failover-error.js";
+import { findErrorProperty, isFailoverError } from "../agents/failover/error.js";
 import {
   requiresAgentHarnessPluginSelection,
   resolveAgentHarnessOwnerPluginIds,
@@ -64,7 +66,10 @@ import {
   type SetupTurnFailure,
   type SetupTurnSuccess,
 } from "./setup-inference-probe-work.js";
-import { resolveSetupInferenceProfileError } from "./setup-inference-profile.js";
+import {
+  resolveSetupInferenceListingCredentialError,
+  resolveSetupInferenceProfileError,
+} from "./setup-inference-profile.js";
 import { createSystemAgentUserTurnRecorder } from "./user-turn-transcript.js";
 import {
   captureSystemAgentOwnerPluginArtifacts,
@@ -239,7 +244,14 @@ export async function runSetupInferenceTurn(params: {
     };
   } catch (error) {
     const described = describeSetupInferenceError(error, route);
-    return failed(described.status, described.error);
+    const catalogOutcomes = findErrorProperty(error, (candidate) =>
+      isFailoverError(candidate) ? candidate.catalogOutcomes : undefined,
+    );
+    const listingError =
+      catalogOutcomes && describeFailoverError(error).reason === "model_not_found"
+        ? resolveSetupInferenceListingCredentialError(route, catalogOutcomes)
+        : undefined;
+    return failed(described.status, listingError ?? described.error);
   } finally {
     preparedRunAdmission.close();
     clearAgentRunContext(runId);

@@ -14,6 +14,7 @@ import {
   attachModelProviderRequestTransport,
   getModelProviderRequestTransport,
   buildProviderRequestDispatcherPolicy,
+  findAppliedRequestCredentialPath,
   getModelProviderRequestRouteFacts,
   inheritModelProviderRequestRouteFacts,
   mergeModelProviderRequestOverrides,
@@ -475,5 +476,33 @@ describe("provider request config", () => {
     expect(
       resolveProviderRequestPolicyConfig({ ...route, api: "openai-completions", ...streaming }),
     ).toMatchObject(expected);
+  });
+});
+
+describe("findAppliedRequestCredentialPath", () => {
+  it.each([
+    [{ request: { auth: { mode: "authorization-bearer", token: "t" } } }, "request.auth"],
+    [{ request: { auth: { mode: "header", headerName: "x-key", value: "v" } } }, "request.auth"],
+    [{ request: { headers: { Authorization: "x" } } }, "request.headers"],
+    [{ headers: { " authorization": "x" } }, "headers"],
+    [
+      { headers: { authorization: "x" }, request: { headers: { Authorization: "y" } } },
+      "request.headers",
+    ],
+    [{ headers: { Authorization: "" } }, undefined],
+    [{ request: { headers: { Authorization: " " } }, headers: { Authorization: "x" } }, undefined],
+    [{ request: { auth: { mode: "provider-default" } } }, undefined],
+    [{ headers: { "x-team": "x" }, request: { headers: { "x-id": "y" } } }, undefined],
+    [{}, undefined],
+  ] as const)("reads %j as %s", (provider, expected) => {
+    expect(
+      findAppliedRequestCredentialPath(
+        provider,
+        sanitizeConfiguredModelProviderRequest({
+          ...provider.request,
+          headers: { ...provider.headers, ...provider.request?.headers },
+        }),
+      ),
+    ).toBe(expected);
   });
 });

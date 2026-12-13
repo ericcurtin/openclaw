@@ -1,3 +1,4 @@
+import { normalizeProviderId } from "@openclaw/model-catalog-core/provider-id";
 import { captureSessionEntryNativeMutationWitness } from "../../../config/sessions/session-entry-read-ordered.js";
 import {
   withSessionEntriesFromStoreInWorker,
@@ -454,12 +455,31 @@ export async function resolveEmbeddedRunModelSetup(params: {
     if (nativeCatalogFailure) {
       throw nativeCatalogFailure.error;
     }
+    const catalogOutcomes = (
+      params.preparedModelRuntime?.readFullModelCatalog?.() ?? catalog
+    )?.providerOutcomes
+      ?.filter((outcome) => normalizeProviderId(outcome.provider) === normalizeProviderId(provider))
+      .map((outcome) => {
+        const carried: NonNullable<FailoverError["catalogOutcomes"]>[number] = {
+          provider: outcome.provider,
+          profileId: outcome.profileId,
+          status: outcome.status,
+        };
+        if (outcome.requestCredentialPath) {
+          carried.requestCredentialPath = outcome.requestCredentialPath;
+        }
+        if (outcome.requestCredentialEnv) {
+          carried.requestCredentialEnv = outcome.requestCredentialEnv;
+        }
+        return carried;
+      });
     throw new FailoverError(modelResolution.error ?? `Unknown model: ${provider}/${modelId}`, {
       reason: "model_not_found",
       provider,
       model: modelId,
       sessionId: runParams.sessionId,
       lane: params.globalLane,
+      ...(catalogOutcomes?.length ? { catalogOutcomes } : {}),
     });
   }
   const { model, authStorage, modelRegistry } = modelResolution;

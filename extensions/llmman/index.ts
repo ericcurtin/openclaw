@@ -37,9 +37,11 @@ export default defineSingleProviderPluginEntry({
           runLiveProviderCatalog,
         } = await import("openclaw/plugin-sdk/provider-catalog-live-runtime");
         const auth = ctx.resolveProviderApiKey(PROVIDER_ID);
+        let evidence: { requestCredentialPath?: string; requestCredentialEnv?: string } = {};
         return await runLiveProviderCatalog({
           providerId: PROVIDER_ID,
           profileId: auth.profileId,
+          evidence: () => evidence,
           run: () =>
             discoverOpenAICompatibleSelfHostedProvider({
               ctx: { ...ctx, resolveProviderApiKey: () => auth },
@@ -52,6 +54,7 @@ export default defineSingleProviderPluginEntry({
                 const result = await discoverOpenAICompatibleLocalModels({
                   baseUrl,
                   apiKey: params.apiKey,
+                  apiKeyEnvVar: params.apiKeyEnvVar,
                   configuredProvider: { config: ctx.config, id: PROVIDER_ID },
                   env: ctx.env,
                   signal: ctx.signal,
@@ -61,11 +64,13 @@ export default defineSingleProviderPluginEntry({
                   captureServingLimits: true,
                 });
                 if (result.kind === "http-error") {
+                  evidence = result;
                   throw new LiveModelCatalogHttpError(PROVIDER_ID, result.status);
                 }
                 if (result.kind !== "success") {
                   throw result.error;
                 }
+                evidence = result;
                 const models = buildOpenAICompatibleLiveModels(
                   result.rows.map(({ model }) => model),
                   { baseUrl, api: "openai-completions", models: [] },

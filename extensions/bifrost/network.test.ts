@@ -43,12 +43,17 @@ function runNonInteractive({
 }
 
 const requests: Array<{ path: string; headers: IncomingHttpHeaders }> = [];
+let rejectModels = false;
 let baseUrl: string;
 let claim: Awaited<ReturnType<typeof acquireTestPortBlock>>;
 const server = createServer((req, res) => {
   req.resume();
   requests.push({ path: req.url ?? "", headers: { ...req.headers } });
   res.setHeader("Content-Type", "application/json");
+  if (req.url === "/v1/models" && rejectModels) {
+    res.writeHead(401).end("{}");
+    return;
+  }
   if (req.url === "/v1/models") {
     res.end(
       JSON.stringify({
@@ -111,6 +116,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   requests.length = 0;
+  rejectModels = false;
 });
 afterAll(async () => {
   server.closeAllConnections();
@@ -183,6 +189,37 @@ it("preserves configured routing headers during anonymous catalog refresh", asyn
   expect(requests[0]?.headers.authorization).toBeUndefined();
   expect(requests[0]?.headers["x-tenant"]).toBe("synthetic-tenant");
   expect(requests[0]?.headers["x-route"]).toBe("synthetic-route");
+});
+
+it("reports the configured request credential when its listing is rejected", async () => {
+  rejectModels = true;
+  const result = await provider.catalog?.run({
+    config: providerConfig({
+      request: { auth: { mode: "authorization-bearer", token: "synthetic-configured" } },
+    }),
+    env: {},
+    resolveProviderApiKey: () => ({
+      apiKey: KEY,
+      discoveryApiKey: KEY,
+      profileId: "bifrost:saved",
+    }),
+    resolveProviderAuth: () => ({ apiKey: KEY, mode: "api_key", source: "profile" }),
+  });
+  expect(requests.map((request) => request.headers.authorization)).toEqual([
+    "Bearer synthetic-configured",
+  ]);
+  expect(result).toEqual({
+    providers: {},
+    outcomes: [
+      {
+        provider: "bifrost",
+        profileId: "bifrost:saved",
+        status: "auth-rejected",
+        rejectionScope: "catalog",
+        requestCredentialPath: "models.providers.bifrost.request.auth",
+      },
+    ],
+  });
 });
 
 it("rejects revoked setup authority before sending a request", async () => {

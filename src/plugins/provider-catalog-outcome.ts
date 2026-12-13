@@ -5,6 +5,10 @@ export type ProviderCatalogOutcome = {
   provider: string;
   profileId?: string;
   rejectionScope?: "catalog";
+  /** Optional hint from live listings: the configured request credential the listing sent in place of the key it resolved. Absent means unknown. */
+  requestCredentialPath?: string;
+  /** Optional hint from live listings: the environment variable whose key the listing sent. Absent means unknown. */
+  requestCredentialEnv?: string;
   status: "ready" | "auth-rejected" | "unavailable";
   modelAccessPrograms?: readonly {
     modelId: string;

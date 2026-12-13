@@ -4,6 +4,7 @@ import {
   readStringField,
 } from "@openclaw/normalization-core/record-coerce";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
+import type { ProviderCatalogOutcome } from "../../plugins/provider-catalog-outcome.js";
 import type { AgentRunTerminalOutcome } from "../agent-run-terminal-outcome.types.js";
 import type { RateLimitAccountResets } from "../auth-profiles/usage-state.js";
 import { isProviderRequestSizeCeilingError, isTimeoutErrorMessage } from "./message-patterns.js";
@@ -76,6 +77,10 @@ export class FailoverError extends Error {
   readonly soonestCooldownExpiry?: number | null;
   readonly rateLimitResetAt?: number;
   readonly rateLimitAccounts?: RateLimitAccountResets;
+  readonly catalogOutcomes?: readonly Pick<
+    ProviderCatalogOutcome,
+    "provider" | "profileId" | "status" | "requestCredentialPath" | "requestCredentialEnv"
+  >[];
 
   constructor(
     message: string,
@@ -106,6 +111,7 @@ export class FailoverError extends Error {
     this.soonestCooldownExpiry = params.soonestCooldownExpiry;
     this.rateLimitResetAt = params.rateLimitResetAt;
     this.rateLimitAccounts = params.rateLimitAccounts;
+    this.catalogOutcomes = params.catalogOutcomes;
   }
 }
 

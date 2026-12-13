@@ -105,6 +105,40 @@ describe("runProviderCatalog", () => {
       ],
     },
     {
+      name: "keeps the configured request credential path on a rejection",
+      input: [
+        {
+          provider: "llmman",
+          status: "auth-rejected",
+          requestCredentialPath: "models.providers.llmman.request.auth",
+        },
+      ],
+      expected: [
+        {
+          provider: "llmman",
+          status: "auth-rejected",
+          requestCredentialPath: "models.providers.llmman.request.auth",
+        },
+      ],
+    },
+    {
+      name: "keeps the credential evidence on a ready listing and drops it when unavailable",
+      input: [
+        { provider: "llmman", status: "ready", requestCredentialEnv: "LLMMAN_API_KEY" },
+        {
+          provider: "llmman",
+          profileId: "llmman:saved",
+          status: "unavailable",
+          requestCredentialPath: "models.providers.llmman.request.auth",
+          requestCredentialEnv: "LLMMAN_API_KEY",
+        },
+      ],
+      expected: [
+        { provider: "llmman", status: "ready", requestCredentialEnv: "LLMMAN_API_KEY" },
+        { provider: "llmman", profileId: "llmman:saved", status: "unavailable" },
+      ],
+    },
+    {
       name: "copies only valid ready model order",
       input: [
         { provider: "openai", status: "ready", modelOrder: [" second ", "", "second", "first"] },

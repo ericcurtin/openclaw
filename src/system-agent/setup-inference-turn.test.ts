@@ -677,3 +677,103 @@ describe("setup probe projection", () => {
     },
   );
 });
+
+describe("setup listing credential advice", () => {
+  const PROFILE_ID = "openai:setup-saved";
+  const ENV_KEY_ADVICE = /key from OPENAI_API_KEY before any saved key/u;
+  const configured = {
+    request: { auth: { mode: "authorization-bearer", token: "configured-token" } },
+  } as const;
+
+  const modelNotFound = (
+    status: "ready" | "auth-rejected",
+    evidence: { requestCredentialPath?: string; requestCredentialEnv?: string } = {},
+  ) =>
+    vi.spyOn(embeddedAgent, "runEmbeddedAgent").mockImplementation(async () => {
+      throw new FailoverError("Unknown model: openai/not-listed", {
+        reason: "model_not_found",
+        provider: "openai",
+        model: "not-listed",
+        catalogOutcomes: [
+          {
+            provider: "openai",
+            profileId: undefined,
+            status,
+            ...evidence,
+          },
+        ],
+      });
+    });
+
+  const runWithEnvironmentKey = (provider: Record<string, unknown> | undefined) =>
+    withOpenClawTestState(
+      { label: "setup-listing-advice", env: { OPENAI_API_KEY: "environment-key-e2" } },
+      async (state) => {
+        await state.writeAuthProfiles({
+          version: 1,
+          profiles: { [PROFILE_ID]: { type: "api_key", provider: "openai", key: "saved-key-s" } },
+        });
+        const route = {
+          ...embeddedRoute("openclaw", "openai", "not-listed"),
+          agentDir: state.agentDir(),
+          authProfileId: PROFILE_ID,
+        };
+        if (provider) {
+          route.runConfig.models = {
+            providers: { openai: { baseUrl: "http://127.0.0.1:9/v1", models: [], ...provider } },
+          };
+        }
+        return await runProbe(route);
+      },
+    );
+
+  it("names the environment key when it listed the model without a configured credential", async () => {
+    modelNotFound("ready", { requestCredentialEnv: "OPENAI_API_KEY" });
+    const result = await runWithEnvironmentKey(undefined);
+
+    expect(result.ok ? "" : result.error).toMatch(ENV_KEY_ADVICE);
+  });
+
+  it("keeps the model error when the listing reports no credential evidence", async () => {
+    modelNotFound("ready");
+    const result = await runWithEnvironmentKey(undefined);
+
+    expect(result.ok ? "" : result.error).not.toContain("OPENAI_API_KEY");
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Unknown model: openai/not-listed"),
+    });
+  });
+
+  it.each([
+    ["request.auth", configured],
+    ["request.headers", { request: { headers: { Authorization: "Bearer rh" } } }],
+    ["headers", { headers: { authorization: "Bearer ph" } }],
+  ])(
+    "names %s when the listing reports the configured credential as rejected",
+    async (configPath, provider) => {
+      modelNotFound("auth-rejected", {
+        requestCredentialPath: `models.providers.openai.${configPath}`,
+      });
+      const result = await runWithEnvironmentKey(provider);
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(`models.providers.openai.${configPath}`),
+      });
+      expect(result.ok ? "" : result.error).not.toContain("OPENAI_API_KEY");
+    },
+  );
+
+  it("keeps the model error when a rejection reports no evidence but one is configured", async () => {
+    modelNotFound("auth-rejected");
+    const result = await runWithEnvironmentKey(configured);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Unknown model: openai/not-listed"),
+    });
+    expect(result.ok ? "" : result.error).not.toContain("OPENAI_API_KEY");
+    expect(result.ok ? "" : result.error).not.toContain("request.auth");
+  });
+});
