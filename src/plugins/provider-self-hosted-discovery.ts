@@ -39,7 +39,6 @@ import type { ProviderCatalogContext, ProviderCatalogOutcome } from "./types.js"
 
 const log = createSubsystemLogger("plugins/self-hosted-provider-discovery");
 
-const ENV_VAR_NAME = /^[A-Z_][A-Z0-9_]*$/;
 const SELF_HOSTED_DISCOVERY_JSON_MAX_BYTES = 16 * 1024 * 1024;
 const SELF_HOSTED_RUNTIME_CONTEXT_MAX_MODELS = 200;
 const SELF_HOSTED_RUNTIME_CONTEXT_CONCURRENCY = 8;
@@ -71,7 +70,7 @@ type OpenAICompatibleModelDiscoveryResult =
   | { kind: "invalid-response"; path: string; error: unknown };
 
 type DiscoveryResponse =
-  | { kind: "response"; ok: boolean; status: number; body?: unknown }
+  | { kind: "response"; ok: boolean; status: number; redirected: boolean; body?: unknown }
   | { kind: "unreachable"; error: unknown }
   | { kind: "invalid-response"; error: unknown };
 
@@ -144,11 +143,13 @@ async function fetchSelfHostedDiscoveryJson(params: {
   }
 
   try {
+    const redirected = new URL(guarded.finalUrl).origin !== new URL(params.url).origin;
     if (!params.readBody || !guarded.response.ok) {
       return {
         kind: "response",
         ok: guarded.response.ok,
         status: guarded.response.status,
+        redirected,
       };
     }
     try {
@@ -156,6 +157,7 @@ async function fetchSelfHostedDiscoveryJson(params: {
         kind: "response",
         ok: true,
         status: guarded.response.status,
+        redirected,
         body: await readProviderJsonResponse(guarded.response, `${params.label} discovery`, {
           maxBytes: SELF_HOSTED_DISCOVERY_JSON_MAX_BYTES,
         }),
@@ -249,7 +251,7 @@ async function discoverOpenAICompatibleModelRows(
         kind: "http-error",
         path,
         status: healthResult.status,
-        ...credentialEvidence,
+        ...(healthResult.redirected ? {} : credentialEvidence),
       };
     }
   }
@@ -280,7 +282,7 @@ async function discoverOpenAICompatibleModelRows(
         kind: "http-error",
         path: candidate.path,
         status: result.status,
-        ...credentialEvidence,
+        ...(result.redirected ? {} : credentialEvidence),
       };
     } else {
       try {
@@ -593,14 +595,12 @@ export async function discoverOpenAICompatibleSelfHostedProvider<
   }
   const configuredEntry = resolveMergedModelProviderEntry(params.ctx.config, params.providerId);
   const configuredBaseUrl = normalizeOptionalString(configuredEntry?.providerConfig.baseUrl);
-  const { apiKey, discoveryApiKey, profileId } = params.ctx.resolveProviderApiKey(
+  const { apiKey, discoveryApiKey, apiKeyEnvVar } = params.ctx.resolveProviderApiKey(
     params.providerId,
   );
   if (!apiKey) {
     return null;
   }
-  const apiKeyEnvVar =
-    !profileId && ENV_VAR_NAME.test(apiKey) && params.ctx.env[apiKey]?.trim() ? apiKey : undefined;
   const built = await params.buildProvider({
     apiKey: discoveryApiKey,
     ...(apiKeyEnvVar ? { apiKeyEnvVar } : {}),

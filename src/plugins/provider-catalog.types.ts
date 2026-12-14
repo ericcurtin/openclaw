@@ -28,6 +28,7 @@ export type ProviderCatalogContext = {
   resolveProviderApiKey: (providerId?: string) => {
     apiKey: string | undefined;
     discoveryApiKey?: string;
+    apiKeyEnvVar?: string;
     profileId?: string;
     mode?: "api_key" | "oauth" | "token";
   };

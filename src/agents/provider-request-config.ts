@@ -204,14 +204,14 @@ export function findAppliedRequestCredentialPath(
   }
   const isAuthorization = (name: string) =>
     normalizeLowercaseStringOrEmpty(name) === "authorization";
-  if (!Object.keys(applied?.headers ?? {}).some(isAuthorization)) {
+  const winner = Object.keys(applied?.headers ?? {}).findLast(isAuthorization);
+  if (winner === undefined) {
     return undefined;
   }
-  const sets = (headers: object | undefined) =>
-    Object.entries(headers ?? {}).some(
-      ([name, value]) => isAuthorization(name) && typeof value === "string" && value.trim(),
-    );
-  return sets(provider.request?.headers) ? "request.headers" : "headers";
+  const requestValue = Object.entries(provider.request?.headers ?? {}).find(
+    ([name]) => name === winner,
+  )?.[1];
+  return typeof requestValue === "string" && requestValue.trim() ? "request.headers" : "headers";
 }
 
 export function mergeModelProviderRequestOverrides(

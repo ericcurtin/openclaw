@@ -480,7 +480,11 @@ describe("provider request config", () => {
 });
 
 describe("findAppliedRequestCredentialPath", () => {
-  it.each([
+  type ProviderFixture = {
+    headers?: Record<string, string>;
+    request?: NonNullable<Parameters<typeof sanitizeConfiguredModelProviderRequest>[0]>;
+  };
+  it.each<[ProviderFixture, string | undefined]>([
     [{ request: { auth: { mode: "authorization-bearer", token: "t" } } }, "request.auth"],
     [{ request: { auth: { mode: "header", headerName: "x-key", value: "v" } } }, "request.auth"],
     [{ request: { headers: { Authorization: "x" } } }, "request.headers"],
@@ -489,12 +493,19 @@ describe("findAppliedRequestCredentialPath", () => {
       { headers: { authorization: "x" }, request: { headers: { Authorization: "y" } } },
       "request.headers",
     ],
+    [
+      {
+        headers: { authorization: "a", Authorization: "b" },
+        request: { headers: { authorization: "c" } },
+      },
+      "headers",
+    ],
     [{ headers: { Authorization: "" } }, undefined],
     [{ request: { headers: { Authorization: " " } }, headers: { Authorization: "x" } }, undefined],
     [{ request: { auth: { mode: "provider-default" } } }, undefined],
     [{ headers: { "x-team": "x" }, request: { headers: { "x-id": "y" } } }, undefined],
     [{}, undefined],
-  ] as const)("reads %j as %s", (provider, expected) => {
+  ])("reads %j as %s", (provider, expected) => {
     expect(
       findAppliedRequestCredentialPath(
         provider,

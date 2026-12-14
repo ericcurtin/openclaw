@@ -27,6 +27,7 @@ type ProfileApiKeyResolution = {
 export type ProviderApiKeyResolver = (provider: string) => {
   apiKey: string | undefined;
   discoveryApiKey?: string;
+  apiKeyEnvVar?: string;
   mode?: "api_key" | "oauth" | "token";
   profileId?: string;
 };

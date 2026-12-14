@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 import type { SystemAgentConfiguredRoute } from "./inference-route.js";
 import { resolveSetupInferenceListingCredentialError } from "./setup-inference-profile.js";
 
-const ready = [{ provider: "fixture", status: "ready" as const }];
-const rejected = [{ provider: "fixture", status: "auth-rejected" as const }];
+const ready = { provider: "fixture", status: "ready" as const };
+const rejected = { provider: "fixture", status: "auth-rejected" as const };
 const env = { requestCredentialEnv: "FIXTURE_API_KEY" };
 const configuredPath = "models.providers.fixture.request.auth";
 const route = {
@@ -19,18 +19,18 @@ const route = {
 } satisfies SystemAgentConfiguredRoute;
 
 it("names the environment key the listing reports", () => {
-  expect(resolveSetupInferenceListingCredentialError(route, [{ ...ready[0], ...env }])).toContain(
+  expect(resolveSetupInferenceListingCredentialError(route, [{ ...ready, ...env }])).toContain(
     "FIXTURE_API_KEY",
   );
-  expect(
-    resolveSetupInferenceListingCredentialError(route, [{ ...rejected[0], ...env }]),
-  ).toContain("FIXTURE_API_KEY");
+  expect(resolveSetupInferenceListingCredentialError(route, [{ ...rejected, ...env }])).toContain(
+    "FIXTURE_API_KEY",
+  );
 });
 
 it("names the configured request credential when the listing reports it as rejected", () => {
   expect(
     resolveSetupInferenceListingCredentialError(route, [
-      { ...rejected[0], requestCredentialPath: configuredPath },
+      { ...rejected, requestCredentialPath: configuredPath },
     ]),
   ).toBe(
     `OpenClaw listed fixture models with the request authentication configured at ${configuredPath}, and the provider did not accept it. Fix that setting and try again.`,
@@ -52,8 +52,8 @@ it("blames nothing without listing evidence, whatever the configuration holds", 
       },
     },
   };
-  expect(resolveSetupInferenceListingCredentialError(configured, ready)).toBeUndefined();
-  expect(resolveSetupInferenceListingCredentialError(configured, rejected)).toBeUndefined();
+  expect(resolveSetupInferenceListingCredentialError(configured, [ready])).toBeUndefined();
+  expect(resolveSetupInferenceListingCredentialError(configured, [rejected])).toBeUndefined();
 });
 
 it("blames no credential when the provider-wide listing never completed", () => {
@@ -67,7 +67,7 @@ it("blames no credential when the provider-wide listing never completed", () => 
 it("ignores evidence from an account-scoped outcome", () => {
   expect(
     resolveSetupInferenceListingCredentialError(route, [
-      { ...ready[0], profileId: "fixture:saved", ...env },
+      { ...ready, profileId: "fixture:saved", ...env },
     ]),
   ).toBeUndefined();
 });

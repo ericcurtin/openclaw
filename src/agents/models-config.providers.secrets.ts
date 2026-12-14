@@ -47,6 +47,7 @@ type ProviderAuthLookupCaches = ReturnType<typeof resolveProviderEnvAuthLookupMa
 type CatalogAuth = {
   apiKey: string;
   discoveryApiKey?: string;
+  envVar?: string;
   mode: "api_key" | "oauth" | "token";
   source?: "env" | "profile" | "none";
   profileId?: string;
@@ -233,6 +234,7 @@ export function createProviderApiKeyResolver(
       return {
         apiKey: direct.apiKey,
         discoveryApiKey: direct.discoveryApiKey,
+        ...(direct.envVar ? { apiKeyEnvVar: direct.envVar } : {}),
         mode: direct.mode,
         ...(direct.profileId ? { profileId: direct.profileId } : {}),
       };
@@ -378,6 +380,7 @@ function resolveDirectCatalogAuth(
     ? {
         apiKey: envVar,
         discoveryApiKey: toDiscoveryApiKey(params.env[envVar]),
+        envVar,
         mode: resolveCatalogDirectAuthMode(params.config, params.provider),
       }
     : resolveConfigBackedProviderAuth(params);
@@ -385,6 +388,7 @@ function resolveDirectCatalogAuth(
     ? {
         apiKey: auth.apiKey,
         discoveryApiKey: auth.discoveryApiKey,
+        ...(auth.envVar ? { envVar: auth.envVar } : {}),
         mode: auth.mode,
         source: envVar ? ("env" as const) : (auth.source ?? "none"),
         ...(auth.profileId ? { profileId: auth.profileId } : {}),
@@ -485,6 +489,9 @@ function resolveConfigBackedProviderAuth(params: {
   return {
     apiKey: configuredApiKey,
     discoveryApiKey: toDiscoveryApiKey(discoveryValue),
+    ...(configuredApiKeyRef || isKnownEnvApiKeyMarker(configuredApiKey)
+      ? { envVar: configuredApiKey }
+      : {}),
     mode,
   };
 }

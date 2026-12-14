@@ -337,6 +337,29 @@ describe("discoverOpenAICompatibleLocalModels raw discovery", () => {
       });
     });
 
+    it("reports no evidence when the rejection came after a cross-origin redirect", async () => {
+      fetchWithSsrFGuardMock.mockResolvedValueOnce({
+        ...guarded(new Response(null, { status: 401 })),
+        finalUrl: "http://127.0.0.2:9090/v1/models",
+      });
+
+      const result = await discoverOpenAICompatibleLocalModels({
+        baseUrl: "http://127.0.0.1:8080/v1",
+        label: "llmman",
+        rawResult: true,
+        discoverRuntimeContext: false,
+        apiKey: "saved-key",
+        configuredProvider: {
+          config: withProvider({
+            request: { auth: { mode: "authorization-bearer", token: "cfg" } },
+          }),
+          id: "llmman",
+        },
+      });
+
+      expect(result).toEqual({ kind: "http-error", path: "/v1/models", status: 401 });
+    });
+
     it("reports no evidence when the saved key is the only credential sent", async () => {
       await expect(rejectWith(withProvider({}))).resolves.toEqual({
         kind: "http-error",
